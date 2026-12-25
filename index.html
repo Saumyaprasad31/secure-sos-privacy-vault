@@ -1,0 +1,1268 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Secure SOS & Privacy Vault</title>
+
+  <!-- CryptoJS: AES Encryption + SHA-256 Hashing -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.2.0/crypto-js.min.js"></script>
+
+  <style>
+    body {
+      font-family: Arial;
+      background: #111;
+      color: white;
+      text-align: center;
+      padding: 20px;
+    }
+
+    button {
+      padding: 10px 20px;
+      margin: 5px;
+      cursor: pointer;
+      border: none;
+      border-radius: 6px;
+    }
+
+    .tab {
+      display: none;
+      margin-top: 20px;
+    }
+
+    .active {
+      display: block;
+    }
+
+    input,
+    textarea,
+    select {
+      width: 80%;
+      padding: 10px;
+      margin: 5px;
+      border-radius: 6px;
+      border: none;
+      box-sizing: border-box;
+    }
+
+    .box {
+      background: #222;
+      padding: 15px;
+      border-radius: 10px;
+      margin-top: 10px;
+    }
+
+    .success {
+      color: lightgreen;
+    }
+
+    .warning {
+      color: orange;
+    }
+
+    .danger {
+      color: red;
+    }
+
+    .log {
+      text-align: left;
+      background: #181818;
+      padding: 10px;
+      margin: 5px 0;
+      border-radius: 6px;
+      font-size: 14px;
+    }
+
+    .security-status {
+      padding: 12px;
+      margin-top: 10px;
+      border-radius: 8px;
+      background: #1b1b1b;
+    }
+  </style>
+</head>
+
+<body>
+
+<h1>Secure SOS & Privacy Vault</h1>
+
+<button onclick="showTab('sos')">SOS</button>
+<button onclick="showTab('vault')">Vault</button>
+<button onclick="showTab('threat')">Threat Score</button>
+<button onclick="showTab('audit')">Security Audit</button>
+
+
+<!-- ===================================================== -->
+<!-- SOS TAB -->
+<!-- ===================================================== -->
+
+<div id="sos" class="tab active">
+
+  <h2>🚨 SOS Alert</h2>
+
+  <button
+    style="background:red;color:white;"
+    onclick="sendSOS()">
+    SEND SOS
+  </button>
+
+  <div class="box" id="sosOutput">
+    Waiting...
+  </div>
+
+</div>
+
+
+<!-- ===================================================== -->
+<!-- VAULT TAB -->
+<!-- ===================================================== -->
+
+<div id="vault" class="tab">
+
+  <h2>🔐 Privacy Vault</h2>
+
+  <!-- LOCK SCREEN -->
+
+  <div id="lockScreen">
+
+    <p>Enter PIN (Default: 1234)</p>
+
+    <input
+      type="password"
+      id="pin"
+      placeholder="Enter PIN">
+
+    <button onclick="unlockVault()">
+      Unlock
+    </button>
+
+    <p id="pinMsg"></p>
+
+    <div class="security-status">
+      <p>
+        🔒 Failed Attempts:
+        <span id="attemptCount">0</span> / 5
+      </p>
+
+      <p id="lockStatus">
+        Vault is locked.
+      </p>
+    </div>
+
+  </div>
+
+
+  <!-- VAULT SCREEN -->
+
+  <div id="vaultScreen" style="display:none;">
+
+    <h3>🔐 Add Secure Item</h3>
+
+    <input
+      id="label"
+      placeholder="Label (eg Gmail)">
+
+    <textarea
+      id="secret"
+      placeholder="Enter secret">
+    </textarea>
+
+    <button onclick="saveSecret()">
+      Save Encrypted
+    </button>
+
+
+    <h3>Stored Items:</h3>
+
+    <div class="box" id="vaultList"></div>
+
+
+    <!-- INTEGRITY STATUS -->
+
+    <div class="security-status">
+
+      <h3>🛡️ Vault Security Status</h3>
+
+      <p id="integrityStatus">
+        Checking integrity...
+      </p>
+
+    </div>
+
+
+    <button
+      style="background:orange;"
+      onclick="lockVault()">
+      Lock
+    </button>
+
+  </div>
+
+</div>
+
+
+<!-- ===================================================== -->
+<!-- THREAT SCORE TAB -->
+<!-- ===================================================== -->
+
+<div id="threat" class="tab">
+
+  <h2>📡 Threat Score Engine</h2>
+
+  <p>Emotion Confidence (0-1)</p>
+
+  <input
+    type="number"
+    id="emotion"
+    value="0.5"
+    step="0.1"
+    min="0"
+    max="1">
+
+
+  <p>Distress Duration (seconds)</p>
+
+  <input
+    type="number"
+    id="duration"
+    value="30"
+    min="0">
+
+
+  <p>Time of Day</p>
+
+  <select id="time">
+
+    <option value="day">
+      Day
+    </option>
+
+    <option value="night">
+      Night
+    </option>
+
+  </select>
+
+  <br><br>
+
+  <button
+    style="background:lime;"
+    onclick="calcThreat()">
+
+    Calculate Score
+
+  </button>
+
+  <div
+    class="box"
+    id="threatOutput">
+
+    Score will appear here...
+
+  </div>
+
+</div>
+
+
+<!-- ===================================================== -->
+<!-- SECURITY AUDIT TAB -->
+<!-- ===================================================== -->
+
+<div id="audit" class="tab">
+
+  <h2>📋 Security Audit Log</h2>
+
+  <p>
+    Security events are recorded without storing
+    sensitive vault contents.
+  </p>
+
+  <div
+    class="box"
+    id="auditLog">
+
+    No security events recorded yet.
+
+  </div>
+
+  <button
+    style="background:#555;color:white;"
+    onclick="clearAuditLog()">
+
+    Clear Audit Log
+
+  </button>
+
+</div>
+
+
+<!-- ===================================================== -->
+<!-- JAVASCRIPT -->
+<!-- ===================================================== -->
+
+<script>
+
+  /* =====================================================
+     GLOBAL VARIABLES
+     ===================================================== */
+
+  const KEY = "safeguard_key";
+
+  const CORRECT_PIN = "1234";
+
+  const MAX_FAILED_ATTEMPTS = 5;
+
+  const LOCK_TIME = 30000; // 30 seconds
+
+  let vaultData = [];
+
+  let failedAttempts = 0;
+
+  let vaultLockedUntil = 0;
+
+
+  /* =====================================================
+     TAB SYSTEM
+     ===================================================== */
+
+  function showTab(tabId) {
+
+    document
+      .querySelectorAll(".tab")
+      .forEach(t => t.classList.remove("active"));
+
+    document
+      .getElementById(tabId)
+      .classList.add("active");
+
+    if (tabId === "audit") {
+      displayAuditLog();
+    }
+
+  }
+
+
+  /* =====================================================
+     AUDIT LOG SYSTEM
+     ===================================================== */
+
+  function addAuditLog(action, status = "INFO") {
+
+    let logs =
+      JSON.parse(
+        localStorage.getItem("securityLogs")
+      ) || [];
+
+    const now = new Date();
+
+    const timestamp =
+      now.toLocaleString();
+
+    logs.push({
+
+      action: action,
+
+      status: status,
+
+      timestamp: timestamp
+
+    });
+
+    localStorage.setItem(
+      "securityLogs",
+      JSON.stringify(logs)
+    );
+
+  }
+
+
+  function displayAuditLog() {
+
+    let logs =
+      JSON.parse(
+        localStorage.getItem("securityLogs")
+      ) || [];
+
+    let container =
+      document.getElementById("auditLog");
+
+    if (logs.length === 0) {
+
+      container.innerHTML =
+        "No security events recorded yet.";
+
+      return;
+
+    }
+
+    container.innerHTML = "";
+
+    logs
+      .slice()
+      .reverse()
+      .forEach(log => {
+
+        let statusClass = "";
+
+        if (log.status === "SUCCESS") {
+          statusClass = "success";
+        }
+
+        else if (log.status === "WARNING") {
+          statusClass = "warning";
+        }
+
+        else if (log.status === "DANGER") {
+          statusClass = "danger";
+        }
+
+        container.innerHTML += `
+
+          <div class="log">
+
+            <b>${log.timestamp}</b>
+
+            <br>
+
+            <span class="${statusClass}">
+
+              ${log.status}
+
+            </span>
+
+            —
+
+            ${log.action}
+
+          </div>
+
+        `;
+
+      });
+
+  }
+
+
+  function clearAuditLog() {
+
+    localStorage.removeItem("securityLogs");
+
+    displayAuditLog();
+
+  }
+
+
+  /* =====================================================
+     SOS SYSTEM
+     ===================================================== */
+
+  function sendSOS() {
+
+    let output =
+      document.getElementById("sosOutput");
+
+    output.innerHTML =
+      "Getting location...";
+
+    addAuditLog(
+      "Manual SOS initiated",
+      "WARNING"
+    );
+
+    navigator.geolocation.getCurrentPosition(
+
+      pos => {
+
+        let lat =
+          pos.coords.latitude;
+
+        let lon =
+          pos.coords.longitude;
+
+        let link =
+          `https://maps.google.com/?q=${lat},${lon}`;
+
+        output.innerHTML = `
+
+          <span class="danger">
+
+            HELP! I am in danger.
+
+          </span>
+
+          <br><br>
+
+          Location:
+
+          <a
+            href="${link}"
+            target="_blank">
+
+            ${link}
+
+          </a>
+
+        `;
+
+        addAuditLog(
+          "SOS location successfully obtained",
+          "SUCCESS"
+        );
+
+      },
+
+      () => {
+
+        output.innerHTML =
+          "Location access denied.";
+
+        addAuditLog(
+          "SOS location access denied",
+          "WARNING"
+        );
+
+      }
+
+    );
+
+  }
+
+
+  /* =====================================================
+     VAULT LOCK TIMER
+     ===================================================== */
+
+  function isVaultTemporarilyLocked() {
+
+    if (vaultLockedUntil === 0) {
+      return false;
+    }
+
+    if (Date.now() < vaultLockedUntil) {
+
+      return true;
+
+    }
+
+    vaultLockedUntil = 0;
+
+    failedAttempts = 0;
+
+    updateAttemptDisplay();
+
+    document.getElementById("lockStatus")
+      .innerText =
+      "Temporary lock expired. Try again.";
+
+    return false;
+
+  }
+
+
+  /* =====================================================
+     UPDATE FAILED ATTEMPT DISPLAY
+     ===================================================== */
+
+  function updateAttemptDisplay() {
+
+    document
+      .getElementById("attemptCount")
+      .innerText = failedAttempts;
+
+  }
+
+
+  /* =====================================================
+     VAULT UNLOCK
+     ===================================================== */
+
+  function unlockVault() {
+
+    if (isVaultTemporarilyLocked()) {
+
+      let remaining =
+        Math.ceil(
+          (vaultLockedUntil - Date.now()) / 1000
+        );
+
+      document
+        .getElementById("pinMsg")
+        .innerText =
+        `Vault locked. Try again in ${remaining} seconds.`;
+
+      return;
+
+    }
+
+
+    let pin =
+      document
+        .getElementById("pin")
+        .value;
+
+
+    /* CORRECT PIN */
+
+    if (pin === CORRECT_PIN) {
+
+      failedAttempts = 0;
+
+      updateAttemptDisplay();
+
+      document
+        .getElementById("lockScreen")
+        .style.display = "none";
+
+      document
+        .getElementById("vaultScreen")
+        .style.display = "block";
+
+
+      /*
+       * CHECK VAULT INTEGRITY
+       */
+
+      if (!verifyVaultIntegrity()) {
+
+        addAuditLog(
+          "Vault tampering detected during unlock attempt",
+          "DANGER"
+        );
+
+        document
+          .getElementById("vaultScreen")
+          .style.display = "none";
+
+        document
+          .getElementById("lockScreen")
+          .style.display = "block";
+
+        document
+          .getElementById("pinMsg")
+          .innerHTML =
+          "<span class='danger'>⚠️ Vault integrity compromised!</span>";
+
+        return;
+
+      }
+
+
+      addAuditLog(
+        "Vault successfully unlocked",
+        "SUCCESS"
+      );
+
+
+      document
+        .getElementById("pinMsg")
+        .innerText = "";
+
+
+      loadVault();
+
+    }
+
+
+    /* WRONG PIN */
+
+    else {
+
+      failedAttempts++;
+
+      updateAttemptDisplay();
+
+      addAuditLog(
+        `Failed PIN authentication attempt (${failedAttempts}/5)`,
+        "WARNING"
+      );
+
+
+      if (failedAttempts >= MAX_FAILED_ATTEMPTS) {
+
+        vaultLockedUntil =
+          Date.now() + LOCK_TIME;
+
+        addAuditLog(
+          "Vault temporarily locked after 5 failed PIN attempts",
+          "DANGER"
+        );
+
+        document
+          .getElementById("lockStatus")
+          .innerText =
+          "🔒 Vault temporarily locked for 30 seconds.";
+
+        document
+          .getElementById("pinMsg")
+          .innerHTML =
+          "<span class='danger'>🚨 Too many failed attempts. Vault locked.</span>";
+
+      }
+
+      else {
+
+        let remaining =
+          MAX_FAILED_ATTEMPTS - failedAttempts;
+
+        document
+          .getElementById("pinMsg")
+          .innerHTML =
+
+          `<span class="warning">
+            Wrong PIN! ${remaining} attempts remaining.
+          </span>`;
+
+      }
+
+    }
+
+  }
+
+
+  /* =====================================================
+     LOCK VAULT
+     ===================================================== */
+
+  function lockVault() {
+
+    document
+      .getElementById("lockScreen")
+      .style.display = "block";
+
+    document
+      .getElementById("vaultScreen")
+      .style.display = "none";
+
+
+    document
+      .getElementById("pin")
+      .value = "";
+
+
+    addAuditLog(
+      "Vault manually locked",
+      "INFO"
+    );
+
+  }
+
+
+  /* =====================================================
+     SAVE SECRET
+     ===================================================== */
+
+  function saveSecret() {
+
+    let label =
+      document
+        .getElementById("label")
+        .value;
+
+    let secret =
+      document
+        .getElementById("secret")
+        .value;
+
+
+    if (label === "" || secret === "") {
+
+      alert("Fill all fields!");
+
+      return;
+
+    }
+
+
+    /*
+     * AES ENCRYPTION
+     */
+
+    let encrypted =
+      CryptoJS
+        .AES
+        .encrypt(secret, KEY)
+        .toString();
+
+
+    vaultData.push({
+
+      label: label,
+
+      encrypted: encrypted
+
+    });
+
+
+    /*
+     * SAVE ENCRYPTED VAULT
+     */
+
+    localStorage.setItem(
+
+      "vaultData",
+
+      JSON.stringify(vaultData)
+
+    );
+
+
+    /*
+     * CREATE SHA-256 INTEGRITY HASH
+     */
+
+    updateVaultHash();
+
+
+    addAuditLog(
+
+      `New encrypted vault item saved: ${label}`,
+
+      "SUCCESS"
+
+    );
+
+
+    document
+      .getElementById("label")
+      .value = "";
+
+
+    document
+      .getElementById("secret")
+      .value = "";
+
+
+    displayVault();
+
+  }
+
+
+  /* =====================================================
+     LOAD VAULT
+     ===================================================== */
+
+  function loadVault() {
+
+    let data =
+      localStorage.getItem("vaultData");
+
+
+    if (data) {
+
+      try {
+
+        vaultData =
+          JSON.parse(data);
+
+      }
+
+      catch {
+
+        vaultData = [];
+
+      }
+
+    }
+
+    else {
+
+      vaultData = [];
+
+    }
+
+
+    displayVault();
+
+    updateIntegrityDisplay();
+
+  }
+
+
+  /* =====================================================
+     DISPLAY VAULT
+     ===================================================== */
+
+  function displayVault() {
+
+    let list =
+      document
+        .getElementById("vaultList");
+
+
+    list.innerHTML = "";
+
+
+    if (vaultData.length === 0) {
+
+      list.innerHTML =
+        "No items stored.";
+
+      return;
+
+    }
+
+
+    vaultData.forEach((item, i) => {
+
+      let decrypted = "";
+
+      try {
+
+        decrypted =
+          CryptoJS
+            .AES
+            .decrypt(
+              item.encrypted,
+              KEY
+            )
+            .toString(
+              CryptoJS.enc.Utf8
+            );
+
+      }
+
+      catch {
+
+        decrypted =
+          "Unable to decrypt";
+
+      }
+
+
+      list.innerHTML += `
+
+        <p>
+
+          <b>${item.label}</b>:
+
+          ${decrypted}
+
+        </p>
+
+      `;
+
+    });
+
+  }
+
+
+  /* =====================================================
+     SHA-256 VAULT HASH
+     ===================================================== */
+
+  function calculateVaultHash() {
+
+    let data =
+      localStorage.getItem("vaultData") || "";
+
+    return CryptoJS
+      .SHA256(data)
+      .toString();
+
+  }
+
+
+  /* =====================================================
+     CREATE / UPDATE VAULT HASH
+     ===================================================== */
+
+  function updateVaultHash() {
+
+    let hash =
+      calculateVaultHash();
+
+
+    localStorage.setItem(
+
+      "vaultIntegrityHash",
+
+      hash
+
+    );
+
+
+    updateIntegrityDisplay();
+
+  }
+
+
+  /* =====================================================
+     VERIFY VAULT INTEGRITY
+     ===================================================== */
+
+  function verifyVaultIntegrity() {
+
+    let storedHash =
+      localStorage.getItem(
+        "vaultIntegrityHash"
+      );
+
+
+    /*
+     * If no vault exists yet,
+     * there is nothing to verify.
+     */
+
+    if (!storedHash) {
+
+      if (
+        !localStorage.getItem("vaultData")
+      ) {
+
+        return true;
+
+      }
+
+      /*
+       * Existing vault without hash.
+       * Create baseline hash.
+       */
+
+      updateVaultHash();
+
+      return true;
+
+    }
+
+
+    let currentHash =
+      calculateVaultHash();
+
+
+    return currentHash === storedHash;
+
+  }
+
+
+  /* =====================================================
+     INTEGRITY DISPLAY
+     ===================================================== */
+
+  function updateIntegrityDisplay() {
+
+    let status =
+      document
+        .getElementById("integrityStatus");
+
+
+    if (verifyVaultIntegrity()) {
+
+      status.innerHTML = `
+
+        <span class="success">
+
+          ✅ Vault Integrity Verified
+
+        </span>
+
+        <br>
+
+        No unauthorized modification detected.
+
+      `;
+
+    }
+
+    else {
+
+      status.innerHTML = `
+
+        <span class="danger">
+
+          ⚠️ VAULT INTEGRITY COMPROMISED
+
+        </span>
+
+        <br>
+
+        Possible unauthorized modification detected.
+
+      `;
+
+    }
+
+  }
+
+
+  /* =====================================================
+     THREAT SCORE ENGINE
+     ===================================================== */
+
+  function calcThreat() {
+
+    let emotion =
+      parseFloat(
+        document
+          .getElementById("emotion")
+          .value
+      );
+
+
+    let duration =
+      parseFloat(
+        document
+          .getElementById("duration")
+          .value
+      );
+
+
+    let time =
+      document
+        .getElementById("time")
+        .value;
+
+
+    /*
+     * Validate emotion
+     */
+
+    if (
+      isNaN(emotion) ||
+      emotion < 0 ||
+      emotion > 1
+    ) {
+
+      alert(
+        "Emotion confidence must be between 0 and 1."
+      );
+
+      return;
+
+    }
+
+
+    /*
+     * Validate duration
+     */
+
+    if (
+      isNaN(duration) ||
+      duration < 0
+    ) {
+
+      alert(
+        "Duration cannot be negative."
+      );
+
+      return;
+
+    }
+
+
+    /*
+     * SCORE CALCULATION
+     *
+     * Emotion = 40%
+     * Duration = 40%
+     * Time = 20%
+     */
+
+    let eScore =
+      emotion * 40;
+
+
+    let dScore =
+      (duration / 300) * 40;
+
+
+    let tScore =
+      (time === "night")
+        ? 20
+        : 0;
+
+
+    let total =
+      Math.min(
+
+        Math.round(
+          eScore +
+          dScore +
+          tScore
+        ),
+
+        100
+
+      );
+
+
+    let msg =
+      "Threat Score: " +
+      total;
+
+
+    if (total > 70) {
+
+      msg +=
+        "<br><span class='danger'>" +
+        "⚠ HIGH RISK: SOS SHOULD TRIGGER!" +
+        "</span>";
+
+
+      addAuditLog(
+
+        `Threat engine generated HIGH risk score: ${total}`,
+
+        "DANGER"
+
+      );
+
+    }
+
+    else if (total > 40) {
+
+      msg +=
+        "<br><span class='warning'>" +
+        "⚠ MODERATE RISK" +
+        "</span>";
+
+
+      addAuditLog(
+
+        `Threat engine generated MODERATE risk score: ${total}`,
+
+        "WARNING"
+
+      );
+
+    }
+
+    else {
+
+      msg +=
+        "<br><span class='success'>" +
+        "✅ LOW RISK" +
+        "</span>";
+
+
+      addAuditLog(
+
+        `Threat engine generated LOW risk score: ${total}`,
+
+        "INFO"
+
+      );
+
+    }
+
+
+    document
+      .getElementById("threatOutput")
+      .innerHTML = msg;
+
+  }
+
+
+  /* =====================================================
+     INITIALIZE APPLICATION
+     ===================================================== */
+
+  window.onload = function() {
+
+    updateAttemptDisplay();
+
+    displayAuditLog();
+
+  };
+
+</script>
+
+</body>
+</html>
